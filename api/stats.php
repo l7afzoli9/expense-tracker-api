@@ -1,42 +1,44 @@
 <?php
-require_once '../includes/auth_guard.php';
 require_once '../includes/db.php';
+require_once '../includes/auth_guard.php';
 
+header('Content-Type: application/json');
 
+$user_id = (int) $_SESSION['user_id'];
+$month   = (int) ($_GET['month'] ?? date('m'));
+$year    = (int) ($_GET['year']  ?? date('Y'));
 
-header('Content-type: application/json');
-
-$sql = 'select 
-            c.name as category, 
-            ifnull(e.total_expenses, 0) as expenses, 
-            ifnull(b.amount, 0) as budgets
-        from categories as c
-        left join (
-            select 
-                category_id, 
-                sum(amount) as total_expenses
-            from expenses
-            where 
-                user_id = ? and
-                month(expense_date) = ? and 
-                year(expense_date) = ?
-            group by category_id
-        ) as e on c.id = e.category_id
-        left join budgets as b on 
-            c.id = b.category_id and 
-                b.user_id = ? and
-            b.month = ? and 
-            b.year = ?; 
-            ';
+$sql = 'SELECT
+            c.id AS category_id,
+            c.name AS category,
+            c.color,
+            c.icon,
+            IFNULL(e.total_expenses, 0) AS expenses,
+            IFNULL(b.amount, 0) AS budgets
+        FROM categories AS c
+        LEFT JOIN (
+            SELECT category_id, SUM(amount) AS total_expenses
+            FROM expenses
+            WHERE user_id = ? AND MONTH(expense_date) = ? AND YEAR(expense_date) = ?
+            GROUP BY category_id
+        ) AS e ON c.id = e.category_id
+        LEFT JOIN budgets AS b
+            ON c.id = b.category_id
+            AND b.user_id = ?
+            AND b.month = ?
+            AND b.year = ?
+        WHERE c.user_id IS NULL OR c.user_id = ?
+        ORDER BY expenses DESC, c.name ASC';
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute([
-    $_SESSION['user_id'],
-    $_GET['month'] ?? date('m'),
-    $_GET['year'] ?? date('Y'),
-    $_SESSION['user_id'],
-    $_GET['month'] ?? date('m'),
-    $_GET['year'] ?? date('Y'),
+    $user_id,
+    $month,
+    $year,
+    $user_id,
+    $month,
+    $year,
+    $user_id,
 ]);
-$data = $stmt->fetchAll();
-echo json_encode($data ?: []);
+
+echo json_encode($stmt->fetchAll() ?: []);

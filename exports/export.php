@@ -1,18 +1,16 @@
 <?php
-require_once '../includes/auth_guard.php';
 require_once '../includes/db.php';
+require_once '../includes/auth_guard.php';
 
-$id = $_SESSION['user_id'];
+$user_id = (int) $_SESSION['user_id'];
 
-$sql = 'select
-            e.expense_date, c.name, e.amount, e.note
-        from expenses as e
-        inner join categories as c
-        on e.category_id = c.id
-        where e.user_id = ?
-        order by e.expense_date desc';
+$sql = 'SELECT e.expense_date, c.name, e.amount, e.note
+        FROM expenses AS e
+        INNER JOIN categories AS c ON e.category_id = c.id
+        WHERE e.user_id = ?
+        ORDER BY e.expense_date DESC';
 $stmt = $pdo->prepare($sql);
-$stmt->execute([$id]);
+$stmt->execute([$user_id]);
 $data = $stmt->fetchAll();
 
 header('Content-Type: text/csv');
@@ -23,5 +21,4 @@ fputcsv($output, ['Date', 'Category', 'Amount', 'Note']);
 foreach ($data as $e) {
     fputcsv($output, $e);
 }
-
 fclose($output);
