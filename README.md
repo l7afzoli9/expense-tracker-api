@@ -1,6 +1,6 @@
 # Expense Tracker REST API
 
-A lightweight **PHP 8 (PDO)** RESTful JSON API for personal finance and expense management, backed by a normalized **MySQL / MariaDB** database using **Views**, **Stored Functions**, **Stored Procedures**, and **Audit Triggers**, with CORS and session-cookie support for React frontends.
+A lightweight **PHP 8 (PDO)** RESTful JSON API for personal finance and expense management, backed by **MySQL / MariaDB** with CORS and session-cookie support for React frontends.
 
 ---
 
@@ -24,35 +24,25 @@ expenses-tracker-api/
 │   ├── budgets.php         # GET, POST, PUT, DELETE monthly category budgets
 │   ├── categories.php      # GET, POST, DELETE global & custom categories
 │   ├── expenses.php        # GET, POST, PUT, DELETE expense records
-│   ├── profile.php         # GET/PUT user profile, currency, & monthly limit
-│   └── stats.php           # Monthly category stats & user overview
+│   ├── profile.php         # GET/PUT user profile & currency
+│   └── stats.php           # Monthly category budget vs. expenses stats
 ├── exports/
 │   └── export.php          # Streams user expense history as CSV
 ├── includes/
 │   ├── auth_guard.php      # Session verification middleware (401 JSON)
-│   ├── db.php              # CORS headers & PDO connection
-│   └── helpers.php         # JSON I/O, date validation, DB call & error helpers
-├── schema.sql              # Full DB schema, views, functions, procedures, triggers
+│   └── db.php              # CORS headers & PDO connection
+├── schema.sql              # Database schema and default categories
 └── README.md
 ```
 
 ---
 
-## Database Architecture (`schema.sql`)
+## Database Schema (`schema.sql`)
 
-### Tables (3NF)
-- `currencies` — ISO-4217 currency reference table (25 seeded currencies).
-- `users` — Core user identity and authentication (`password_hash`, `is_active`, `last_login_at`).
-- `user_preferences` — 1:1 user settings (`currency_code` FK -> `currencies`, `monthly_budget_limit`).
-- `categories` — Global defaults (`user_id IS NULL`) and custom user categories, with stored `is_system` and `scope_key` uniqueness.
-- `expenses` — Transactions with positive-amount check and stored `expense_year` / `expense_month` columns for indexed monthly queries.
-- `budgets` — Monthly category targets with `amount > 0`, `month` (1–12), and `year` (2000–2100) checks.
-- `audit_logs` — Audit trail populated by `AFTER INSERT/UPDATE/DELETE` triggers on `expenses` and `budgets`.
-
-### Views, Functions & Procedures
-- **Views**: `v_user_profiles`, `v_user_auth`, `v_categories`, `v_expenses_detailed`, `v_budgets_detailed`, `v_monthly_category_expenses`, `v_user_monthly_overview`.
-- **Functions**: `fn_is_valid_currency`, `fn_user_can_use_category`, `fn_category_monthly_spent`, `fn_user_monthly_total_spent`, `fn_budget_usage_pct`, `fn_budget_status`.
-- **Procedures**: `sp_register_user`, `sp_record_user_login`, `sp_update_user_profile`, `sp_get_currencies`, `sp_create_category`, `sp_delete_category`, `sp_create_expense`, `sp_update_expense`, `sp_delete_expense`, `sp_create_budget`, `sp_update_budget`, `sp_delete_budget`, `sp_get_monthly_stats`, `sp_get_user_monthly_overview`.
+- `users` — User accounts (`id`, `name`, `email`, `password`, `currency`, timestamps).
+- `categories` — Global defaults (`user_id IS NULL`) and custom user categories (`color`, `icon`).
+- `expenses` — User expense transactions (`amount`, `note`, `expense_date`, `category_id`).
+- `budgets` — Monthly category targets (`user_id`, `category_id`, `amount`, `month`, `year`).
 
 ---
 
@@ -81,23 +71,22 @@ All endpoints except `api/auth.php` require an authenticated session (`auth_guar
 | Method | Query | Body (JSON) | Description |
 |---|---|---|---|
 | `GET` | `?action=me` | — | Returns current authenticated user profile |
-| `POST` | `?action=register` | `name`, `email`, `password`, `currency` (opt) | Registers a new user |
+| `POST` | `?action=register` | `name`, `email`, `password` | Registers a new user |
 | `POST` | `?action=login` | `email`, `password` | Authenticates user and starts session |
 | `POST` | `?action=logout` | — | Destroys current session |
 
 ### Profile (`/api/profile.php`)
 | Method | Query | Body (JSON) | Description |
 |---|---|---|---|
-| `GET` | — | — | Returns user profile & `current_month_spent` |
-| `GET` | `?action=currencies` | — | Lists active supported currencies |
-| `PUT` | — | `name`, `currency`, `password` (opt), `monthly_budget_limit` (opt) | Updates profile & preferences |
+| `GET` | — | — | Returns user profile |
+| `PUT` | — | `name`, `currency`, `password` (opt) | Updates profile & currency |
 
 ### Categories (`/api/categories.php`)
 | Method | Query | Body (JSON) | Description |
 |---|---|---|---|
 | `GET` | — | — | Lists global + user custom categories |
 | `POST` | — | `name`, `color` (opt), `icon` (opt) | Creates a custom category |
-| `DELETE` | `?category_id=ID` | — | Deletes a custom category (if unused) |
+| `DELETE` | `?category_id=ID` | — | Deletes a custom category |
 
 ### Expenses (`/api/expenses.php`)
 | Method | Query | Body (JSON) | Description |
@@ -111,7 +100,7 @@ All endpoints except `api/auth.php` require an authenticated session (`auth_guar
 ### Budgets (`/api/budgets.php`)
 | Method | Query | Body (JSON) | Description |
 |---|---|---|---|
-| `GET` | `?month=M&year=Y` | — | Lists budgets with spent, remaining, usage %, and status |
+| `GET` | `?month=M&year=Y` | — | Lists budgets for the period |
 | `POST` | — | `category_id`, `amount`, `month` (opt), `year` (opt) | Creates a monthly budget |
 | `PUT` | — | `id`, `category_id`, `amount`, `month` (opt), `year` (opt) | Updates a budget |
 | `DELETE` | `?budget_id=ID` | — | Deletes a budget |
@@ -120,7 +109,6 @@ All endpoints except `api/auth.php` require an authenticated session (`auth_guar
 | Method | Endpoint | Description |
 |---|---|---|
 | `GET` | `/api/stats.php?month=M&year=Y` | Category-level budget vs. actual expenses breakdown |
-| `GET` | `/api/stats.php?month=M&year=Y&action=overview` | User-level monthly totals & utilization |
 | `GET` | `/exports/export.php` | Downloads all user expenses as `expenses.csv` |
 
 ---
